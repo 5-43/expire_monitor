@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="format-detection" content="telephone=no">
+    <meta name="renderer" content="webkit">
+    <meta name="referrer" content="no-referrer-when-downgrade">
+    <title>到期监控系统</title>
+    <!-- 使用国内稳定CDN -->
+    <link rel="stylesheet" href="https://cdn.bootcdn.net/ajax/libs/bootstrap/5.3.0/css/bootstrap.min.css">
+    <link rel="stylesheet" href="https://cdn.bootcdn.net/ajax/libs/bootstrap-icons/1.10.5/font/bootstrap-icons.css">
+    <!-- 外部CSS文件 -->
+    <link rel="stylesheet" href="/css/style.css">
+    <!-- 备用CDN -->
+    <script>if(!document.querySelector('link[href*="bootstrap.min.css"]')){var l=document.createElement('link');l.rel='stylesheet';l.href='https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css';document.head.appendChild(l);}</script>
+</head>
+<body>
+    <div class="container mt-4">
+        <h2 class="pb-2 border-bottom mb-4">到期监控系统</h2>
+
+        <!-- 筛选与操作栏 -->
+        <div class="card mb-4">
+            <div class="card-body">
+                <!-- 筛选下拉框区域 -->
+                <form action="/" method="get" id="filterForm" class="d-flex flex-wrap align-items-center gap-3 mb-3">
+                    <!-- 类型筛选框 -->
+                    <div>
+                        <select name="type" class="form-select" onchange="handleTypeChange(this)">
+                            <option value="all" th:selected="${selectedType == null or selectedType == 'all'}">全部类型</option>
+                            <option value="server" th:selected="${selectedType == 'server'}">服务器</option>
+                            <option value="domain" th:selected="${selectedType == 'domain'}">域名</option>
+                            <option value="ssl" th:selected="${selectedType == 'ssl'}">证书</option>
+                        </select>
+                    </div>
+                    <!-- 厂商筛选框 -->
+                    <div>
+                        <select name="vendor" class="form-select" onchange="performFilter()">
+                            <option value="all" th:selected="${selectedVendor == null or selectedVendor == 'all'}">全部厂商</option>
+                            <!-- 当选择全部类型时，显示所有不重复的厂商 -->
+                            <th:block th:if="${selectedType == 'all'}">
+                                <option value="阿里云" th:selected="${selectedVendor == '阿里云'}">阿里云</option>
+                                <option value="天翼云" th:selected="${selectedVendor == '天翼云'}">天翼云</option>
+                                <option value="腾讯云" th:selected="${selectedVendor == '腾讯云'}">腾讯云</option>
+                                <option value="新网" th:selected="${selectedVendor == '新网'}">新网</option>
+                            </th:block>
+                            <!-- 服务器厂商 -->
+                            <th:block th:if="${selectedType == 'server'}">
+                                <option value="阿里云" th:selected="${selectedVendor == '阿里云'}">阿里云</option>
+                                <option value="天翼云" th:selected="${selectedVendor == '天翼云'}">天翼云</option>
+                                <option value="腾讯云" th:selected="${selectedVendor == '腾讯云'}">腾讯云</option>
+                            </th:block>
+                            <!-- 域名厂商 -->
+                            <th:block th:if="${selectedType == 'domain'}">
+                                <option value="新网" th:selected="${selectedVendor == '新网'}">新网</option>
+                                <option value="阿里云" th:selected="${selectedVendor == '阿里云'}">阿里云</option>
+                                <option value="腾讯云" th:selected="${selectedVendor == '腾讯云'}">腾讯云</option>
+                            </th:block>
+                            <!-- 证书厂商 -->
+                            <th:block th:if="${selectedType == 'ssl'}">
+                                <option value="天翼云" th:selected="${selectedVendor == '天翼云'}">天翼云</option>
+                            </th:block>
+                        </select>
+                    </div>
+                    <!-- 排序选项 -->
+                    <!-- 移除排序选项部分 -->
+                    <!-- 排序选项 -->
+                    <!-- <div>
+                        <select name="sortByDays" class="form-select" onchange="performFilter()">
+                            <option value="false" th:selected="${!sortByDays}">默认排序</option>
+                            <option value="true" th:selected="${sortByDays}">即将到期优先</option>
+                        </select>
+                    </div> -->
+                    <!-- 隐藏已过期开关 -->
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="hideExpired" name="hideExpired" 
+                               th:checked="${hideExpired}" onchange="performFilter()">
+                        <label class="form-check-label" for="hideExpired">隐藏已过期</label>
+                    </div>
+                    <!-- 添加名称搜索框 -->
+                    <div style="flex: 0 1 300px; min-width: 200px;">
+                        <div class="input-group">
+                            <input type="text" name="name" class="form-control" placeholder="搜索名称" th:value="${selectedName}" onkeyup="handleSearchInput(this)">
+                            <button type="submit" class="btn btn-outline-secondary">搜索</button>
+                            <button type="button" class="btn btn-outline-secondary" onclick="resetFilters()">重置</button>
+                        </div>
+                    </div>
+                </form>
+
+                <!-- 移除原有的操作按钮区域 -->
+                <!-- 操作按钮区域 -->
+                <!-- <div class="d-flex justify-content-end flex-wrap gap-2">
+                    <button type="button" class="btn btn-danger" id="batchDeleteBtn" disabled>
+                        <i class="bi bi-trash3"></i> 批量删除
+                    </button>
+                    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addModal">
+                        <i class="bi bi-plus-circle"></i> 添加资源
+                    </button>
+                    <button type="button" class="btn btn-info" onclick="checkExpire()">
+                        <i class="bi bi-clock-history"></i> 检查过期状态
+                    </button>
+                    <button type="button" class="btn btn-secondary" onclick="openEmailRecipientModal()">
+                        <i class="bi bi-envelope"></i> 邮件收件人管理
+                    </button>
+                    <button type="button" class="btn btn-success" onclick="openSmsRecipientModal()">
+                        <i class="bi bi-phone"></i> 短信接收人管理
+                    </button>
+                </div> -->
+            </div>
+        </div>
+
+        <!-- 资源列表 -->
+
+        <!-- 移除原有的全选所有和重置按钮 -->
+        <!-- 在筛选卡片下方添加新的操作按钮区域 -->
+        <!-- 合并后的操作按钮区域 -->
+        <div class="d-flex flex-wrap gap-2 mb-4">
+            <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addModal">
+                <i class="bi bi-plus-circle"></i> 添加资源
+            </button>
+            <button type="button" class="btn btn-danger" id="batchDeleteBtn" disabled>
+                <i class="bi bi-trash3"></i> 批量删除
+            </button>
+            <button type="button" class="btn btn-info" onclick="checkExpire()">
+                <i class="bi bi-clock-history"></i> 检查过期状态
+            </button>
+            <button type="button" class="btn btn-secondary" onclick="openEmailRecipientModal()">
+                <i class="bi bi-envelope"></i> 邮件收件人管理
+            </button>
+            <button type="button" class="btn btn-success" onclick="openSmsRecipientModal()">
+                <i class="bi bi-phone"></i> 短信接收人管理
+            </button>
+        </div>
+        
+        <!-- 原有的资源列表表格 -->
+        <div class="table-responsive">
+            <table class="table table-hover table-bordered align-middle" style="table-layout: fixed;">
+                <thead class="table-light">
+                    <tr>
+                        <th style="width: 30px;"><input type="checkbox" id="selectAll"></th>
+                        <th style="width: 200px;">名称</th>
+                        <th>类型</th>
+                        <th>厂商</th>
+                        <th>过期日期</th>
+                        <th>剩余天数</th>
+                        <th style="width: 150px;">备注</th>
+                        <th style="width: 120px;">操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <!-- 表格内容由后端填充 -->
+                    <tr th:each="resource : ${resources}" th:classappend="${(resource.daysUntilExpire < 0) ? 'table-danger' : ((resource.daysUntilExpire >= 0 && resource.daysUntilExpire <= 7) ? 'table-warning' : '')}">
+                        <td><input type="checkbox" th:value="${resource.id}"></td>
+                        <td th:title="${resource.name}" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"><span th:text="${resource.name}"></span></td>
+                        <td th:text="${resource.type == 'server' ? '服务器' : (resource.type == 'domain' ? '域名' : '证书')}"></td>
+                        <td th:text="${resource.vendor}"></td>
+                        <td th:text="${resource.expireDate}"></td>
+                        <td th:text="${(resource.daysUntilExpire < 0) ? '已过期' : (resource.daysUntilExpire + '天')}" th:style="${(resource.daysUntilExpire < 0) ? 'color: red;' : ((resource.daysUntilExpire >= 0 && resource.daysUntilExpire <= 7) ? 'color: red;' : '')}"></td>
+                        <td th:title="${resource.remark}" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"><span th:text="${resource.remark}"></span></td>
+                        <td>
+                            <button type="button" class="btn btn-sm btn-primary me-1 edit-btn"
+                                th:data-id="${resource.id}"
+                                th:data-name="${resource.name}"
+                                th:data-type="${resource.type}"
+                                th:data-vendor="${resource.vendor}"
+                                th:data-expire-date="${resource.expireDate}"
+                                th:data-remark="${resource.remark}">
+                                <i class="bi bi-pencil"></i>
+                            </button>
+                            <button type="button" class="btn btn-sm btn-danger"
+                                th:attr="onclick=|deleteResource(${resource.id})|">
+                                <i class="bi bi-trash3"></i>
+                            </button>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- 分页导航 -->
+        <nav aria-label="Page navigation" class="mt-4">
+            <ul class="pagination justify-content-center">
+                <li class="page-item" th:classappend="${currentPage == 1} ? 'disabled'">
+                    <a class="page-link" th:href="@{/(page=1, type=${selectedType}, vendor=${selectedVendor}, sortByDays=${sortByDays}, hideExpired=${hideExpired}, name=${selectedName})}" aria-label="Previous">
+                        <span aria-hidden="true">&laquo;</span>
+                    </a>
+                </li>
+                <li class="page-item" th:classappend="${currentPage == 1} ? 'disabled'">
+                    <a class="page-link" th:href="@{/(page=${currentPage - 1}, type=${selectedType}, vendor=${selectedVendor}, sortByDays=${sortByDays}, hideExpired=${hideExpired}, name=${selectedName})}" aria-label="Previous">
+                        <span aria-hidden="true">上一页</span>
+                    </a>
+                </li>
+                <li class="page-item" th:each="i : ${#numbers.sequence(1, totalPages)}" th:classappend="${i == currentPage} ? 'active'">
+                    <a class="page-link" th:href="@{/(page=${i}, type=${selectedType}, vendor=${selectedVendor}, sortByDays=${sortByDays}, hideExpired=${hideExpired}, name=${selectedName})}" th:text="${i}"></a>
+                </li>
+                <li class="page-item" th:classappend="${currentPage == totalPages} ? 'disabled'">
+                    <a class="page-link" th:href="@{/(page=${currentPage + 1}, type=${selectedType}, vendor=${selectedVendor}, sortByDays=${sortByDays}, hideExpired=${hideExpired}, name=${selectedName})}" aria-label="Next">
+                        <span aria-hidden="true">下一页</span>
+                    </a>
+                </li>
+                <li class="page-item" th:classappend="${currentPage == totalPages} ? 'disabled'">
+                    <a class="page-link" th:href="@{/(page=${totalPages}, type=${selectedType}, vendor=${selectedVendor}, sortByDays=${sortByDays}, hideExpired=${hideExpired}, name=${selectedName})}" aria-label="Next">
+                        <span aria-hidden="true">&raquo;</span>
+                    </a>
+                </li>
+            </ul>
+        </nav>
+        
+        <!-- 记录统计 -->
+        <div class="text-center mt-2 text-muted" id="recordCount">
+            当前页面有<span th:text="${currentPageElements}"></span>条数据，共计 <span th:text="${totalElements}"></span> 条记录
+        </div>
+
+        <!-- 添加资源模态框 -->
+        <div class="modal fade" id="addModal" tabindex="-1" aria-labelledby="addModalLabel" aria-hidden="true">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="addModalLabel">添加资源</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <form id="addForm" enctype="multipart/form-data">
+                            <div class="mb-3">
+                                <label for="name" class="form-label">名称 <span style="color: red;">*必填</span></label>
+                                <input type="text" class="form-control" id="name" name="name" required maxlength="20">
+                                <div class="form-text">最多20个字符</div>
+                            </div>
+                            <div class="mb-3">
+                                <label for="type" class="form-label">类型 <span style="color: red;">*必填</span></label>
+                                <select class="form-select" id="type" name="type" required>
+                                    <option value="server">服务器</option>
+                                    <option value="domain">域名</option>
+                                    <option value="ssl">证书</option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label for="vendor" class="form-label">厂商 <span style="color: red;">*必填</span></label>
+                                <select class="form-select" id="vendor" name="vendor" required>
+                                    <option value="阿里云">阿里云</option>
+                                    <option value="天翼云">天翼云</option>
+                                    <option value="腾讯云">腾讯云</option>
+                                </select>
+                            </div>
+                            <!-- 添加资源模态框中的日期输入框 -->
+                            <div class="mb-3">
+                                <label for="expireDate" class="form-label">过期日期 <span style="color: red;">*必填</span></label>
+                                <input type="date" class="form-control" id="expireDate" name="expireDate" required>
+                            </div>
+                            <div class="mb-3">
+                                <label for="remark" class="form-label">备注</label>
+                                <textarea class="form-control" id="remark" name="remark" rows="3" maxlength="50"></textarea>
+                                <div class="form-text">最多50个字符</div>
+                            </div>
+                        </form>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                        <button type="button" class="btn btn-primary" onclick="saveResource()">保存</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 编辑资源模态框 -->
+        <div class="modal fade" id="editModal" tabindex="-1" aria-labelledby="editModalLabel" aria-hidden="true">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="editModalLabel">编辑资源</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <form id="editForm" enctype="multipart/form-data">
+                            <input type="hidden" id="editId" name="id">
+                            <div class="mb-3">
+                                <label for="editName" class="form-label">名称 <span style="color: red;">*必填</span></label>
+                                <input type="text" class="form-control" id="editName" name="name" required maxlength="20">
+                                <div class="form-text">最多20个字符</div>
+                            </div>
+                            <div class="mb-3">
+                                <label for="editType" class="form-label">类型 <span style="color: red;">*必填</span></label>
+                                <select class="form-select" id="editType" name="type" required>
+                                    <option value="server">服务器</option>
+                                    <option value="domain">域名</option>
+                                    <option value="ssl">证书</option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label for="editVendor" class="form-label">厂商 <span style="color: red;">*必填</span></label>
+                                <select class="form-select" id="editVendor" name="vendor" required>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label for="editExpireDate" class="form-label">过期日期 <span style="color: red;">*必填</span></label>
+                                <input type="date" class="form-control" id="editExpireDate" name="expireDate" required>
+                            </div>
+                            <div class="mb-3">
+                                <label for="editRemark" class="form-label">备注</label>
+                                <textarea class="form-control" id="editRemark" name="remark" rows="3" maxlength="50"></textarea>
+                                <div class="form-text">最多50个字符</div>
+                            </div>
+                        </form>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                        <button type="button" class="btn btn-primary" onclick="updateResource()">保存</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 检查过期状态确认模态框 -->
+        <div class="modal fade" id="checkExpireModal" tabindex="-1" aria-labelledby="checkExpireModalLabel" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header bg-info text-white">
+                        <h5 class="modal-title" id="checkExpireModalLabel">确认操作</h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="fs-5">确定要检查所有资源的过期状态吗？</p>
+                        <p class="text-muted">此操作将更新所有资源的剩余天数信息。</p>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                        <button type="button" class="btn btn-primary" onclick="confirmCheckExpire()">确定</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 邮件收件人管理模态框 -->
+        <div class="modal fade" id="emailRecipientModal" tabindex="-1" aria-labelledby="emailRecipientModalLabel" aria-hidden="true">
+            <div class="modal-dialog modal-lg">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="emailRecipientModalLabel">邮件收件人管理</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <!-- 搜索框和批量操作 -->
+                        <div class="mb-3 d-flex justify-content-between align-items-center">
+                            <div class="input-group" style="flex: 1;">
+                                <input type="text" id="recipientSearch" class="form-control" placeholder="搜索邮箱">
+                                <button type="button" class="btn btn-outline-secondary" onclick="searchRecipients()">搜索</button>
+                                <button type="button" class="btn btn-primary ms-2" onclick="openAddRecipientModal()">添加收件人</button>
+                            </div>
+                            <button type="button" class="btn btn-danger ms-2" id="batchDeleteEmailBtn" disabled>
+                                <i class="bi bi-trash3"></i> 批量删除
+                            </button>
+                        </div>
+                        <!-- 收件人列表 -->
+                        <div class="table-responsive">
+                            <table class="table table-hover table-bordered">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th style="width: 40px;">
+                                            <input type="checkbox" id="selectAllEmail" onchange="toggleSelectAllEmail()">
+                                        </th>
+                                        <th>邮箱</th>
+                                        <th>状态</th>
+                                        <th>备注</th>
+                                        <th>操作</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="recipientTableBody">
+                                    <!-- 收件人列表将通过JavaScript动态渲染 -->
+                                </tbody>
+                            </table>
+                        </div>
+                        <!-- 分页导航 -->
+                        <nav id="recipientPagination" aria-label="Page navigation" class="mt-3">
+                            <ul class="pagination justify-content-center">
+                                <!-- 分页链接将通过JavaScript动态渲染 -->
+                            </ul>
+                        </nav>
+                        <!-- 数据统计 -->
+                        <div class="mb-3 text-center" id="emailRecipientStats"></div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">关闭</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 添加/编辑邮件收件人模态框 -->
+        <div class="modal fade" id="addRecipientModal" tabindex="-1" aria-labelledby="addRecipientModalLabel" aria-hidden="true">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="addRecipientModalLabel">添加收件人</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <form id="recipientForm">
+                            <input type="hidden" id="recipientId">
+                            <div class="mb-3">
+                                <label for="recipientEmail" class="form-label">邮箱 <span style="color: red;">*必填</span></label>
+                                <input type="email" class="form-control" id="recipientEmail" required>
+                            </div>
+                            <div class="mb-3">
+                                <label for="recipientEnabled" class="form-label">状态</label>
+                                <select class="form-select" id="recipientEnabled">
+                                    <option value="true">启用</option>
+                                    <option value="false">禁用</option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label for="recipientRemark" class="form-label">备注</label>
+                                <textarea class="form-control" id="recipientRemark" rows="3"></textarea>
+                            </div>
+                        </form>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                        <button type="button" class="btn btn-primary" onclick="saveRecipient()">保存</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 短信接收人管理模态框 -->
+        <div class="modal fade" id="smsRecipientModal" tabindex="-1" aria-labelledby="smsRecipientModalLabel" aria-hidden="true">
+            <div class="modal-dialog modal-lg">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="smsRecipientModalLabel">短信接收人管理</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <!-- 搜索框和批量操作 -->
+                        <div class="mb-3 d-flex justify-content-between align-items-center">
+                            <div class="input-group" style="flex: 1;">
+                                <input type="text" id="smsRecipientSearch" class="form-control" placeholder="搜索手机号">
+                                <button type="button" class="btn btn-outline-secondary" onclick="searchSmsRecipients()">搜索</button>
+                                <button type="button" class="btn btn-primary ms-2" onclick="openAddSmsRecipientModal()">添加接收人</button>
+                            </div>
+                            <button type="button" class="btn btn-danger ms-2" id="batchDeleteSmsBtn" disabled>
+                                <i class="bi bi-trash3"></i> 批量删除
+                            </button>
+                        </div>
+                        <!-- 接收人列表 -->
+                        <div class="table-responsive">
+                            <table class="table table-hover table-bordered">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th style="width: 40px;">
+                                            <input type="checkbox" id="selectAllSms" onchange="toggleSelectAllSms()">
+                                        </th>
+                                        <th>手机号</th>
+                                        <th>状态</th>
+                                        <th>备注</th>
+                                        <th>操作</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="smsRecipientTableBody">
+                                    <!-- 接收人列表将通过JavaScript动态渲染 -->
+                                </tbody>
+                            </table>
+                        </div>
+                        <!-- 分页导航 -->
+                        <nav id="smsRecipientPagination" aria-label="Page navigation" class="mt-3">
+                            <ul class="pagination justify-content-center">
+                                <!-- 分页链接将通过JavaScript动态渲染 -->
+                            </ul>
+                        </nav>
+                        <!-- 数据统计 -->
+                        <div class="mb-3 text-center" id="smsRecipientStats"></div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">关闭</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 添加/编辑短信接收人模态框 -->
+        <div class="modal fade" id="addSmsRecipientModal" tabindex="-1" aria-labelledby="addSmsRecipientModalLabel" aria-hidden="true">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="addSmsRecipientModalLabel">添加接收人</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <form id="smsRecipientForm">
+                            <input type="hidden" id="smsRecipientId">
+                            <div class="mb-3">
+                                <label for="smsRecipientPhone" class="form-label">手机号 <span style="color: red;">*必填</span></label>
+                                <input type="text" class="form-control" id="smsRecipientPhone" required>
+                            </div>
+                            <div class="mb-3">
+                                <label for="smsRecipientEnabled" class="form-label">状态</label>
+                                <select class="form-select" id="smsRecipientEnabled">
+                                    <option value="true">启用</option>
+                                    <option value="false">禁用</option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label for="smsRecipientRemark" class="form-label">备注</label>
+                                <textarea class="form-control" id="smsRecipientRemark" rows="3"></textarea>
+                            </div>
+                        </form>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                        <button type="button" class="btn btn-primary" onclick="saveSmsRecipient()">保存</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 通用提示模态框 -->
+        <div class="modal fade" id="alertModal" tabindex="-1" aria-labelledby="alertModalLabel" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="alertModalLabel">提示</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body" id="alertModalBody">
+                        提示信息
+                    </div>
+                    <div class="modal-footer" id="alertModalFooter">
+                        <button type="button" class="btn btn-primary" data-bs-dismiss="modal">确定</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 通用确认模态框 -->
+        <div class="modal fade" id="confirmModal" tabindex="-1" aria-labelledby="confirmModalLabel" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="confirmModalLabel">确认操作</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body" id="confirmModalBody">
+                        确认信息
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                        <button type="button" class="btn btn-primary" id="confirmModalOk">确定</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bootstrap JS -->
+        <script src="https://cdn.bootcdn.net/ajax/libs/bootstrap/5.3.0/js/bootstrap.bundle.min.js"></script>
+        <!-- 外部JavaScript文件 -->
+        <!-- 替换原来的 <script src="/js/script.js"></script> -->
+        <!-- 外部JavaScript文件 -->
+        <script src="/js/utils.js"></script>
+        <script src="/js/filter.js"></script>
+        <script src="/js/batch-delete.js"></script>
+        <script src="/js/expire-check.js"></script>
+        <script src="/js/resource.js"></script>
+        <script src="/js/email-recipient.js"></script>
+        <script src="/js/sms-recipient.js"></script>
+        <script src="/js/auto-refresh.js"></script>
+        <script src="/js/main.js"></script>
+        <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                if (typeof bindTableEvents === 'function') {
+                    bindTableEvents();
+                }
+                if (typeof bindPaginationEvents === 'function') {
+                    bindPaginationEvents();
+                }
+            });
+        </script>
+    </div>
+</body>
+</html>

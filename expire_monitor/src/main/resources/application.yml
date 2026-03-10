@@ -1,0 +1,44 @@
+server:
+  port: 8080
+  address: 0.0.0.0  # 绑定到所有网络接口
+spring:
+  application:
+    name: expire_monitor
+  datasource:
+    url: jdbc:mysql://localhost:3306/expire_monitor?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    username: root
+    password: 123456
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false  # 修改为false，不显示SQL语句
+    properties:
+      hibernate:
+        format_sql: false # 修改为false，不显示SQL语句
+  mail:
+    host: smtp.exmail.qq.com  # 邮件服务器地址
+    port: 465  # 邮件服务器端口
+    username: wusihan1@smxy.wecom.work  # 发送邮件的邮箱
+    password: uzS2ZE3s2ntswdik  # 邮箱密码或授权码
+    default-encoding: UTF-8
+    properties:
+      mail:
+        smtp:
+          auth: true
+          ssl:
+            enable: true
+          socketFactory:
+            class: javax.net.ssl.SSLSocketFactory
+
+# 过期监控邮件配置
+expire:
+  monitor:
+    email:
+      subject: 资源过期提醒  # 邮件主题
+
+# 短信服务配置
+sms:
+  test-mode: false  # 设置为false，进行真实发送
+  aliyun:
+    template-code: SMS_501785691  # 模板ID

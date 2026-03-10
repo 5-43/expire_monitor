@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="referrer" content="no-referrer">
+    <title>到期监控系统</title>
+    <!-- 使用更兼容的CDN链接 -->
+    <link href="https://cdn.bootcdn.net/ajax/libs/bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.bootcdn.net/ajax/libs/bootstrap-icons/1.10.5/font/bootstrap-icons.css">
+    <style>
+        body {
+            background-color: #f8f9fa;
+        }
+        .table-responsive {
+            max-height: 600px;
+        }
+        .form-control {
+            font-size: 14px;
+        }
+        .table {
+            font-size: 14px;
+        }
+        select {
+            width: 200px !important;
+        }
+        /* 确保基本样式在资源加载失败时也能正常显示 */
+        .container {
+            width: 95%;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        .card {
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 20px;
+            background-color: #fff;
+        }
+        .btn {
+            padding: 6px 12px;
+            border: 1px solid transparent;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .btn-primary {
+            background-color: #007bff;
+            color: #fff;
+        }
+        .btn-danger {
+            background-color: #dc3545;
+            color: #fff;
+        }
+        .btn-info {
+            background-color: #17a2b8;
+            color: #fff;
+        }
+        .btn-secondary {
+            background-color: #6c757d;
+            color: #fff;
+        }
+        .btn-success {
+            background-color: #28a745;
+            color: #fff;
+        }
+        .form-select {
+            padding: 6px 12px;
+            border: 1px solid #ced4da;
+            border-radius: 4px;
+        }
+        .form-control {
+            padding: 6px 12px;
+            border: 1px solid #ced4da;
+            border-radius: 4px;
+        }
+        .input-group {
+            display: flex;
+        }
+        .input-group .form-control {
+            flex: 1;
+        }
+        .row {
+            display: flex;
+            flex-wrap: wrap;
+            margin: 0 -15px;
+        }
+        .col-md-auto {
+            padding: 0 15px;
+            margin-bottom: 10px;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        th, td {
+            padding: 8px;
+            text-align: left;
+            border-bottom: 1px solid #ddd;
+        }
+        th {
+            background-color: #f2f2f2;
+        }
+    </style>
+</head>
+<body>
+    <div class="container mt-4">
+        <h2 class="pb-2 border-bottom mb-4">到期监控系统</h2>
+
+        <!-- 筛选与操作栏 -->
+        <div class="card mb-4">
+            <div class="card-body">
+                <div class="row align-items-center">
+                    <!-- 左半部分：筛选下拉框 -->
+                    <div class="col-md-auto mb-2 mb-md-0">
+                        <select id="typeFilter" class="form-select">
+                            <option value="">全部类型</option>
+                            <option value="server">服务器</option>
+                            <option value="domain">域名</option>
+                            <option value="ssl">证书</option>
+                        </select>
+                    </div>
+                    <div class="col-md-auto mb-2 mb-md-0 ms-2">
+                        <select id="vendorFilter" class="form-select">
+                            <option value="">全部厂商</option>
+                            <option value="阿里云">阿里云</option>
+                            <option value="天翼云">天翼云</option>
+                            <option value="腾讯云">腾讯云</option>
+                            <option value="新网">新网</option>
+                        </select>
+                    </div>
+                    <!-- 右半部分：操作按钮 -->
+                    <div class="col-md-auto ms-md-auto">
+                        <button type="button" class="btn btn-primary me-2" data-bs-toggle="modal" data-bs-target="#addModal">
+                            <i class="bi bi-plus-circle"></i> 添加资源
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 资源列表 -->
+        <div class="table-responsive">
+            <table class="table table-hover table-bordered align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th>名称</th>
+                        <th>类型</th>
+                        <th>厂商</th>
+                        <th>过期日期</th>
+                        <th>剩余天数</th>
+                        <th>备注</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody id="resourceTableBody">
+                    <!-- 资源数据将通过JavaScript动态填充 -->
+                </tbody>
+            </table>
+        </div>
+        <div class="mt-2 text-muted" id="totalCount">共 0 条记录</div>
+    </div>
+
+    <!-- 添加/编辑资源模态框 -->
+    <div class="modal fade" id="addModal" tabindex="-1" aria-labelledby="addModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="addModalLabel">添加资源</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form id="addForm">
+                    <div class="modal-body">
+                        <input type="hidden" id="editId">
+                        <div class="mb-3">
+                            <label for="name" class="form-label">名称</label>
+                            <input type="text" class="form-control" id="name" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="type" class="form-label">类型</label>
+                            <select class="form-select" id="type" required>
+                                <option value="server">服务器</option>
+                                <option value="domain">域名</option>
+                                <option value="ssl">证书</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label for="vendor" class="form-label">厂商</label>
+                            <select class="form-select" id="vendor" required>
+                                <!-- 选项将通过JavaScript动态填充 -->
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label for="expireDate" class="form-label">过期日期</label>
+                            <input type="date" class="form-control" id="expireDate" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="remark" class="form-label">备注</label>
+                            <textarea class="form-control" id="remark" rows="2"></textarea>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">关闭</button>
+                        <button type="button" class="btn btn-success" id="saveResourceBtn">保存</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- 编辑资源模态框 -->
+    <div class="modal fade" id="editModal" tabindex="-1" aria-labelledby="editModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="editModalLabel">编辑资源</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form id="editForm">
+                    <div class="modal-body">
+                        <input type="hidden" id="editId">
+                        <div class="mb-3">
+                            <label for="editName" class="form-label">名称</label>
+                            <input type="text" class="form-control" id="editName" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="editType" class="form-label">类型</label>
+                            <select class="form-select" id="editType" required>
+                                <option value="server">服务器</option>
+                                <option value="domain">域名</option>
+                                <option value="ssl">证书</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label for="editVendor" class="form-label">厂商</label>
+                            <select class="form-select" id="editVendor" required>
+                                <!-- 选项将通过JavaScript动态填充 -->
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label for="editExpireDate" class="form-label">过期日期</label>
+                            <input type="date" class="form-control" id="editExpireDate" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="editRemark" class="form-label">备注</label>
+                            <textarea class="form-control" id="editRemark" rows="2"></textarea>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">关闭</button>
+                        <button type="button" class="btn btn-success" id="updateResourceBtn">保存</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- 使用更兼容的CDN脚本 -->
+    <script src="https://cdn.bootcdn.net/ajax/libs/bootstrap/5.3.0/js/bootstrap.bundle.min.js"></script>
+    <script src="js/utils.js"></script>
+    <script src="js/core.js"></script>
+    <script src="js/resource.js"></script>
+    <script>
+        // 页面加载完成后初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            // 初始化类型变化监听
+            document.getElementById('type').addEventListener('change', function() {
+                updateVendors(this.value);
+            });
+    
+            // 初始化厂商选项
+            updateVendors('server');
+    
+            // 加载资源列表
+            performFilter();
+    
+            // 保存资源事件
+            document.getElementById('saveResourceBtn').addEventListener('click', saveResource);
+            // 更新资源事件
+            document.getElementById('updateResourceBtn').addEventListener('click', updateResource);
+        });
+    </script>
+</body>
+</html>
